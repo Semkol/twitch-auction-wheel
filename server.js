@@ -40,12 +40,16 @@ app.use(express.static(path.join(__dirname, 'public')));
 let auctionState = { people: [], eliminated: [] };
 try { if (fs.existsSync(STATE_FILE)) auctionState = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch (e) { console.error('Не удалось загрузить состояние аукциона:', e.message); }
 app.get('/overlay', (req, res) => res.sendFile(path.join(__dirname, 'public', 'overlay.html')));
+app.get('/music-overlay', (req,res)=>res.sendFile(path.join(__dirname,'public','music-overlay.html')));
 io.use((socket, next) => {
   socket.isAdmin = !!ADMIN_PASSWORD && socket.handshake.auth?.adminKey === ADMIN_PASSWORD;
   next();
 });
 io.on('connection', socket => {
   socket.emit('auction-state', auctionState);
+  socket.emit('music-state',{queue:trackQueue,current:currentTrack});
+  socket.on('music-next',()=>{if(!socket.isAdmin)return; currentTrack=trackQueue.shift()||null;publishMusic();});
+  socket.on('music-remove',id=>{if(!socket.isAdmin)return;trackQueue=trackQueue.filter(t=>t.id!==id);publishMusic();});
   socket.on('auction-state-update', state => {
     if (!socket.isAdmin) return;
     if (!state || !Array.isArray(state.people) || !Array.isArray(state.eliminated)) return;
@@ -62,7 +66,7 @@ app.get('/auth/login', (req, res) => {
     client_id: TWITCH_CLIENT_ID,
     redirect_uri: REDIRECT_URI,
     response_type: 'code',
-    scope: 'user:read:chat',
+    scope: 'user:read:chat channel:read:redemptions',
     state
   });
   res.redirect(`https://id.twitch.tv/oauth2/authorize?${params}`);
@@ -74,6 +78,10 @@ let moderatorUserId = null;
 let broadcasterUserId = null;
 let eventSocket = null;
 let twitchConnected = false;
+let trackQueue = [];
+let currentTrack = null;
+function publishMusic(){ io.emit('music-state',{queue:trackQueue,current:currentTrack}); }
+function getYoutubeId(input){ try { const u=new URL(input); if(u.hostname==='youtu.be') return u.pathname.slice(1).split('/')[0]; if(['youtube.com','www.youtube.com','m.youtube.com'].includes(u.hostname)) return u.searchParams.get('v') || u.pathname.split('/').filter(Boolean).pop(); } catch {} return null; }
 let twitchStatusMessage = 'Twitch не подключён';
 let reconnecting = false;
 function setTwitchStatus(connected, message) {
@@ -127,6 +135,7 @@ async function getIds() {
   const channel = await helix(`https://api.twitch.tv/helix/users?login=${encodeURIComponent(TWITCH_CHANNEL)}`);
   broadcasterUserId = channel.data?.[0]?.id;
   if (!moderatorUserId || !broadcasterUserId) throw new Error('Не удалось определить ID модератора или канала.');
+  if (moderatorUserId !== broadcasterUserId) throw new Error(`Войдите именно под аккаунтом владельца канала ${TWITCH_CHANNEL}.`);
 }
 async function subscribeToChat(sessionId) {
   await helix('https://api.twitch.tv/helix/eventsub/subscriptions', accessToken, {
@@ -138,7 +147,8 @@ async function subscribeToChat(sessionId) {
       transport: { method: 'websocket', session_id: sessionId }
     })
   });
-  setTwitchStatus(true, `Чат ${TWITCH_CHANNEL} подключён`);
+  await helix('https://api.twitch.tv/helix/eventsub/subscriptions', accessToken, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ type:'channel.channel_points_custom_reward_redemption.add', version:'1', condition:{broadcaster_user_id:broadcasterUserId}, transport:{method:'websocket',session_id:sessionId} }) });
+  setTwitchStatus(true, `Чат и заказы треков ${TWITCH_CHANNEL} подключены`);
   console.log(`EventSub подписка активна: ${TWITCH_CHANNEL}`);
 }
 function connectEventSub() {
@@ -155,6 +165,9 @@ function connectEventSub() {
         console.error(err.message);
         setTwitchStatus(false, err.message);
       }
+    } else if (type === 'notification' && msg.metadata?.subscription_type === 'channel.channel_points_custom_reward_redemption.add') {
+      const event=msg.payload?.event; const input=(event?.user_input||'').trim(); const videoId=getYoutubeId(input);
+      if(event?.reward?.title?.trim().toLowerCase()==='заказать трек' && videoId){ trackQueue.push({id:require('crypto').randomUUID(),videoId,url:`https://www.youtube.com/watch?v=${videoId}`,user:event.user_name||'Зритель',input,createdAt:Date.now()}); publishMusic(); }
     } else if (type === 'notification' && msg.metadata?.subscription_type === 'channel.chat.message') {
       const event = msg.payload?.event;
       const text = (event?.message?.text || '').trim();
