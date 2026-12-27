@@ -81,7 +81,7 @@ let twitchConnected = false;
 let trackQueue = [];
 let currentTrack = null;
 function publishMusic(){ io.emit('music-state',{queue:trackQueue,current:currentTrack}); }
-function getYoutubeId(input){ const match=String(input||'').match(/(?:https?:\\/\\/)?(?:www\\.)?(?:youtube\\.com\\/(?:watch\\?v=|embed\\/|shorts\\/)|youtu\\.be\\/)([A-Za-z0-9_-]{11})/i); return match?.[1] || null; }
+function getYoutubeId(input){ try { const raw=String(input||'').trim(); const candidate=raw.match(/https?:\/\/[^\s]+/i)?.[0] || raw; const u=new URL(candidate); const host=u.hostname.replace(/^www\./,''); if(host==='youtu.be') return u.pathname.split('/').filter(Boolean)[0] || null; if(host==='youtube.com' || host==='m.youtube.com') return u.searchParams.get('v') || u.pathname.split('/').filter(Boolean).pop() || null; } catch {} return null; }
 let twitchStatusMessage = 'Twitch не подключён';
 let reconnecting = false;
 function setTwitchStatus(connected, message) {
