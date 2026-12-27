@@ -167,7 +167,7 @@ function connectEventSub() {
       }
     } else if (type === 'notification' && msg.metadata?.subscription_type === 'channel.channel_points_custom_reward_redemption.add') {
       const event=msg.payload?.event; const input=(event?.user_input||'').trim(); const videoId=getYoutubeId(input);
-      if(event?.reward?.title?.trim().toLowerCase()==='заказать трек' && videoId){ trackQueue.push({id:require('crypto').randomUUID(),videoId,url:`https://www.youtube.com/watch?v=${videoId}`,user:event.user_name||'Зритель',input,createdAt:Date.now()}); publishMusic(); }
+      const rewardTitle=(event?.reward?.title||'').trim().toLocaleLowerCase('ru-RU').replace(/\\s+/g,' '); if(['трек','заказать трек'].includes(rewardTitle) && videoId){ trackQueue.push({id:require('crypto').randomUUID(),videoId,url:`https://www.youtube.com/watch?v=${videoId}`,user:event.user_name||'Зритель',input,createdAt:Date.now()}); publishMusic(); }
     } else if (type === 'notification' && msg.metadata?.subscription_type === 'channel.chat.message') {
       const event = msg.payload?.event;
       const text = (event?.message?.text || '').trim();
