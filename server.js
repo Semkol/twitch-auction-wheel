@@ -138,7 +138,8 @@ async function getIds() {
   if (moderatorUserId !== broadcasterUserId) throw new Error(`Войдите именно под аккаунтом владельца канала ${TWITCH_CHANNEL}.`);
 }
 async function subscribeToChat(sessionId) {
-  await helix('https://api.twitch.tv/helix/eventsub/subscriptions', accessToken, {
+  console.log('EventSub: registering subscriptions for broadcaster', broadcasterUserId, 'session', sessionId);
+  const chatSub = await helix('https://api.twitch.tv/helix/eventsub/subscriptions', accessToken, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -147,7 +148,9 @@ async function subscribeToChat(sessionId) {
       transport: { method: 'websocket', session_id: sessionId }
     })
   });
-  await helix('https://api.twitch.tv/helix/eventsub/subscriptions', accessToken, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ type:'channel.channel_points_custom_reward_redemption.add', version:'1', condition:{broadcaster_user_id:broadcasterUserId}, transport:{method:'websocket',session_id:sessionId} }) });
+  console.log('EventSub chat subscription response:', JSON.stringify(chatSub));
+  const redemptionSub = await helix('https://api.twitch.tv/helix/eventsub/subscriptions', accessToken, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ type:'channel.channel_points_custom_reward_redemption.add', version:'1', condition:{broadcaster_user_id:broadcasterUserId}, transport:{method:'websocket',session_id:sessionId} }) });
+  console.log('EventSub redemption subscription response:', JSON.stringify(redemptionSub));
   setTwitchStatus(true, `Чат и заказы треков ${TWITCH_CHANNEL} подключены`);
   console.log(`EventSub подписка активна: ${TWITCH_CHANNEL}`);
 }
@@ -165,11 +168,14 @@ function connectEventSub() {
         console.error(err.message);
         setTwitchStatus(false, err.message);
       }
-    } else if (type === 'notification' && msg.metadata?.subscription_type === 'channel.channel_points_custom_reward_redemption.add') {
+    } else if (type === 'notification') {
+      console.log('EventSub notification received:', msg.metadata?.subscription_type, JSON.stringify(msg.payload?.event));
+      if (msg.metadata?.subscription_type === 'channel.channel_points_custom_reward_redemption.add') {
       const event=msg.payload?.event; const input=(event?.user_input||'').trim(); const videoId=getYoutubeId(input);
       console.log('Channel points redemption received:', JSON.stringify({reward:event?.reward?.title, user:event?.user_name, input, videoId}));
       if(videoId){ trackQueue.push({id:require('crypto').randomUUID(),videoId,url:`https://www.youtube.com/watch?v=${videoId}`,user:event.user_name||'Зритель',input,createdAt:Date.now()}); publishMusic(); console.log('YouTube track added to queue:', videoId); }
       else console.log('Redemption ignored: no valid YouTube URL in user input.');
+      }
     } else if (type === 'notification' && msg.metadata?.subscription_type === 'channel.chat.message') {
       const event = msg.payload?.event;
       const text = (event?.message?.text || '').trim();
