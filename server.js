@@ -49,6 +49,7 @@ io.on('connection', socket => {
   socket.emit('auction-state', auctionState);
   socket.emit('music-state',{queue:trackQueue,current:currentTrack});
   socket.on('music-next',()=>{if(!socket.isAdmin)return; currentTrack=trackQueue.shift()||null;publishMusic();});
+  socket.on('music-add', data=>{ if(!socket.isAdmin)return; const input=String(data?.url||'').trim(); const videoId=getYoutubeId(input); const user=String(data?.user||'').trim().slice(0,40)||'Вручную'; if(!videoId){socket.emit('music-add-error','Не удалось распознать YouTube-ссылку.');return;} trackQueue.push({id:require('crypto').randomUUID(),videoId,url:`https://www.youtube.com/watch?v=${videoId}`,user,input,createdAt:Date.now()}); publishMusic(); socket.emit('music-add-success','Трек добавлен в очередь.'); console.log('Manual track added:',videoId,'by',user); });
   socket.on('music-remove',id=>{if(!socket.isAdmin)return;trackQueue=trackQueue.filter(t=>t.id!==id);publishMusic();});
   socket.on('auction-state-update', state => {
     if (!socket.isAdmin) return;
