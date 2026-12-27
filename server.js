@@ -189,7 +189,17 @@ function connectEventSub() {
         const chatText = (event?.message?.text || '').trim();
         console.log('Twitch chat message received:', event?.chatter_user_name, chatText);
         if (chatText.toLowerCase() === '!лысыйдайголд') {
-          io.emit('join-command', { username: event.chatter_user_name, userId: event.chatter_user_id });
+          const username = String(event.chatter_user_name || '').trim().replace(/^@/, '');
+          const exists = [...auctionState.people, ...auctionState.eliminated].some(name => String(name).toLowerCase() === username.toLowerCase());
+          if (username && !exists) {
+            auctionState = { ...auctionState, people: [...auctionState.people, username].slice(0, 500) };
+            try { fs.writeFileSync(STATE_FILE, JSON.stringify(auctionState)); }
+            catch (err) { console.error('Не удалось сохранить участника из чата:', err.message); }
+            io.emit('auction-state', auctionState);
+            console.log('Участник добавлен из Twitch-чата:', username);
+          } else if (username) {
+            console.log('Повторная команда участника пропущена:', username);
+          }
         }
       }
     } else if (type === 'session_reconnect') {
