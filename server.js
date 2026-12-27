@@ -81,7 +81,7 @@ let twitchConnected = false;
 let trackQueue = [];
 let currentTrack = null;
 function publishMusic(){ io.emit('music-state',{queue:trackQueue,current:currentTrack}); }
-function getYoutubeId(input){ try { const u=new URL(input); if(u.hostname==='youtu.be') return u.pathname.slice(1).split('/')[0]; if(['youtube.com','www.youtube.com','m.youtube.com'].includes(u.hostname)) return u.searchParams.get('v') || u.pathname.split('/').filter(Boolean).pop(); } catch {} return null; }
+function getYoutubeId(input){ const match=String(input||'').match(/(?:https?:\\/\\/)?(?:www\\.)?(?:youtube\\.com\\/(?:watch\\?v=|embed\\/|shorts\\/)|youtu\\.be\\/)([A-Za-z0-9_-]{11})/i); return match?.[1] || null; }
 let twitchStatusMessage = 'Twitch не подключён';
 let reconnecting = false;
 function setTwitchStatus(connected, message) {
@@ -167,7 +167,9 @@ function connectEventSub() {
       }
     } else if (type === 'notification' && msg.metadata?.subscription_type === 'channel.channel_points_custom_reward_redemption.add') {
       const event=msg.payload?.event; const input=(event?.user_input||'').trim(); const videoId=getYoutubeId(input);
-      const rewardTitle=(event?.reward?.title||'').trim().toLocaleLowerCase('ru-RU').replace(/\\s+/g,' '); if(['трек','заказать трек'].includes(rewardTitle) && videoId){ trackQueue.push({id:require('crypto').randomUUID(),videoId,url:`https://www.youtube.com/watch?v=${videoId}`,user:event.user_name||'Зритель',input,createdAt:Date.now()}); publishMusic(); }
+      console.log('Channel points redemption received:', JSON.stringify({reward:event?.reward?.title, user:event?.user_name, input, videoId}));
+      if(videoId){ trackQueue.push({id:require('crypto').randomUUID(),videoId,url:`https://www.youtube.com/watch?v=${videoId}`,user:event.user_name||'Зритель',input,createdAt:Date.now()}); publishMusic(); console.log('YouTube track added to queue:', videoId); }
+      else console.log('Redemption ignored: no valid YouTube URL in user input.');
     } else if (type === 'notification' && msg.metadata?.subscription_type === 'channel.chat.message') {
       const event = msg.payload?.event;
       const text = (event?.message?.text || '').trim();
