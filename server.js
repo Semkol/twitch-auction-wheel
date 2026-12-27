@@ -172,16 +172,25 @@ function connectEventSub() {
     } else if (type === 'notification') {
       console.log('EventSub notification received:', msg.metadata?.subscription_type, JSON.stringify(msg.payload?.event));
       if (msg.metadata?.subscription_type === 'channel.channel_points_custom_reward_redemption.add') {
-      const event=msg.payload?.event; const input=(event?.user_input||'').trim(); const videoId=getYoutubeId(input);
-      console.log('Channel points redemption received:', JSON.stringify({reward:event?.reward?.title, user:event?.user_name, input, videoId}));
-      if(videoId){ trackQueue.push({id:require('crypto').randomUUID(),videoId,url:`https://www.youtube.com/watch?v=${videoId}`,user:event.user_name||'Зритель',input,createdAt:Date.now()}); publishMusic(); console.log('YouTube track added to queue:', videoId); }
-      else console.log('Redemption ignored: no valid YouTube URL in user input.');
+        const event = msg.payload?.event;
+        const input = String(event?.user_input || '').trim();
+        const videoId = getYoutubeId(input);
+        console.log('Channel points redemption received:', JSON.stringify({ reward: event?.reward?.title, user: event?.user_name, input, videoId }));
+        if (videoId) {
+          trackQueue.push({ id: require('crypto').randomUUID(), videoId, url: `https://www.youtube.com/watch?v=${videoId}`, user: event?.user_name || 'Зритель', input, createdAt: Date.now() });
+          publishMusic();
+          console.log('YouTube track added to queue:', videoId);
+        } else {
+          console.log('Redemption ignored: no valid YouTube URL in user input.');
+        }
       }
-    } else if (type === 'notification' && msg.metadata?.subscription_type === 'channel.chat.message') {
-      const event = msg.payload?.event;
-      const text = (event?.message?.text || '').trim();
-      if (text.toLowerCase() === '!лысыйдайголд') {
-        io.emit('join-command', { username: event.chatter_user_name, userId: event.chatter_user_id });
+      if (msg.metadata?.subscription_type === 'channel.chat.message') {
+        const event = msg.payload?.event;
+        const chatText = (event?.message?.text || '').trim();
+        console.log('Twitch chat message received:', event?.chatter_user_name, chatText);
+        if (chatText.toLowerCase() === '!лысыйдайголд') {
+          io.emit('join-command', { username: event.chatter_user_name, userId: event.chatter_user_id });
+        }
       }
     } else if (type === 'session_reconnect') {
       const url = msg.payload?.session?.reconnect_url;
