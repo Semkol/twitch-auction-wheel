@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: semkol-auction-wheel
+    runtime: node
+    plan: starter
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/status
+    envVars:
+      - key: TWITCH_CHANNEL
+        value: semkol
+      - key: PORT
+        value: 10000
+      - key: DATA_DIR
+        value: /var/data
+      - key: TOKEN_FILE
+        value: /var/data/.tokens.json
+      - key: STATE_FILE
+        value: /var/data/auction-state.json
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: TWITCH_CLIENT_ID
+        sync: false
+      - key: TWITCH_CLIENT_SECRET
+        sync: false
+      - key: TWITCH_REDIRECT_URI
+        sync: false
+    disk:
+      name: auction-wheel-data
+      mountPath: /var/data
+      sizeGB: 1

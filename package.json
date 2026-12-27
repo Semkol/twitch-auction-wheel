@@ -1,0 +1,16 @@
+{
+  "name": "twitch-auction-wheel",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cloud-ready Twitch auction wheel for semkol",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1",
+    "ws": "^8.18.0"
+  }
+}
